@@ -1,0 +1,130 @@
+# WealthWell — configuration (all tunable values live here; spec §0.6)
+model_version: "0.1.0"
+
+data:
+  mode: synthetic            # csv | synthetic   (demo for outsiders = synthetic only, spec §3.8)
+  # Real price file. .csv or .xlsx (for .xlsx the sheet below is read).
+  prices_path: /content/drive/MyDrive/Trinity/SET100.csv
+  prices_sheet: EOD          # only used when prices_path is .xlsx
+  # First existing path wins. Sector map is not confidential (spec §3.1) and may live in the repo.
+  sector_map_paths:
+    - data/sector_map.csv
+    - /content/drive/MyDrive/Trinity/sector_map.csv
+  # Mapping internal name -> column name in the real file (spec §3.3). Checked at load time.
+  columns:
+    date: date
+    symbol: symbol
+    adj_close: adjClose
+    volume: totalVolume
+    market_cap: marketCap
+    value: totalValue        # optional column
+  required_columns: [date, symbol, adj_close, volume, market_cap]
+  min_volume: 0              # keep rows with totalVolume > min_volume
+  max_gap_days: 5            # drop the first return after a pause longer than this (market days)
+  symbol_aliases: {THCOM: GST}
+
+risk:
+  window_days: 250           # also supports 120
+  rolling_days: 60
+  min_days_full: 250
+  min_days_any: 120
+  flag_single_stock: 0.25
+  flag_single_sector: 0.40
+  liquidity_adv_days: 20
+  liquidity_flag_pct_adv: 0.10   # amount > 10% of 20-day average traded value -> fact flag
+  downside_quantile: 0.10
+  downside_small_sample: 30      # label "small sample" when fewer days than this
+  periods_per_year: 252
+  cov_method: ledoit_wolf
+
+uncertainty: {B: 1000, block_len: 5, seed: 42, ci: 0.90}
+
+labels:
+  confidence_rel_width: [0.20, 0.40]   # <0.20 high, 0.20-0.40 medium, >0.40 low
+  impact_dsigma_pct: [0.05, 0.10]      # |dsigma%| <5% low, 5-10% medium, >10% high
+  budget_near: 0.80
+  corr_levels: [0.30, 0.60]            # descriptive only: <0.30 ต่ำ, 0.30-0.60 ปานกลาง, >0.60 สูง
+
+sector:
+  min_pairs: 3
+  min_stocks_per_day: 2
+  min_periods_corr: 60
+  groups:
+    - Tourism_Aviation_Hotels
+    - Telecom_Media
+    - NonBank_Finance_Insurance
+    - Property_Commercial_Industrial
+    - Property_Residential
+    - Consumer_FB
+    - Energy_Petrochem
+    - Banks
+    - Healthcare
+    - Power_Utilities
+    - Transport_Logistics
+    - Retail_Commerce
+    - Agro_Food_Rubber
+    - Electronics
+    - Construction_Materials
+
+clustering: {n_clusters: 15, linkage: average, stability_windows: [120, 250]}
+
+stress:
+  worst_window_days: 5
+
+backtest:
+  windows: [120, 250]
+  n_portfolios: 200
+  min_stocks: 5
+  max_stocks: 10
+  event_every_days: 5
+  horizon_days: 20
+  min_realized_days: 15
+  trade_frac_range: [0.10, 0.30]
+  budget_choices: [0.12, 0.15, 0.20, 0.25]
+  tuning_frac: 0.40
+  seed: 7
+  bootstrap_B: null            # null = use uncertainty.B (1000); lower only for quick checks
+  metric_ci_B: 1000
+  metric_ci_block_events: 4    # horizon / event spacing = 20 / 5
+  ewma_lambda: 0.94
+  coverage_ok_range: [0.85, 0.95]
+  min_n_per_group: 30
+  confidence_grid:             # candidate thresholds tried in the tuning split only
+    low_cut:  [0.10, 0.15, 0.20, 0.25, 0.30]
+    high_cut: [0.30, 0.35, 0.40, 0.50, 0.60]
+  representative:
+    electronics: [DELTA, HANA, KCE, CCET]
+    banks_group: Banks
+    energy_group: Energy_Petrochem
+  results_dir: results
+
+themes:
+  ai_datacenter: [DELTA, HANA, KCE, CCET, GULF]
+
+synthetic:
+  start: "2024-12-02"
+  n_days: 482
+  seed: 123
+  market_vol_daily: 0.008
+  sector_vol_daily: 0.009
+  idio_vol_daily: 0.010
+  beta_range: [0.6, 1.3]
+  sector_loading_range: [0.7, 1.3]
+  drift_daily: 0.0002
+  crash: {start_day: 300, length: 15, market_drift_daily: -0.010, vol_mult: 2.0}
+  halted_stock: {start_day: 60, length: 160}     # one stock with zero rows (like a suspension)
+  single_zero_day_stock: {day: 200}              # one stock with one zero row
+  short_history_stock: {listing_day_from_end: 80}  # one stock listed late -> R1
+  cross_sector_stocks: 2                         # stocks driven by another sector's factor (demo of §4.3)
+  price_range: [5.0, 200.0]
+  shares_range: [1.0e+9, 3.0e+10]
+  turnover_range: [0.001, 0.006]                 # daily traded shares / shares outstanding
+  demo_map_stocks_per_sector: 6                  # used only when no sector_map file exists
+
+audit:
+  write_to_disk: false
+  path: results/audit_log.jsonl
+
+app:
+  default_budget: 0.15
+  default_horizon_days: 20
